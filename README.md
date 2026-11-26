@@ -8,10 +8,10 @@
 
 This entry answers the make.fun brief "Sum up 25 November's world news in one image" with a single 1024x1024 editorial poster summing up Wednesday 25 November 2026.
 
-The poster packs 45 dated stories across 9 regions onto one page:
+The poster packs 42 dated stories across 9 regions onto one page:
 
 - 13 illustrated feature stories, each with its own individual vector scene, a status badge, and its named sources.
-- 32 further briefs, numbered 14–45, so the day's smaller stories are still on the record rather than dropped.
+- 29 further briefs, numbered 14–42, so the day's smaller stories are still on the record rather than dropped.
 - A world map with numbered pins 1–13 tying every feature story to the place it happened.
 - A UTC timeline strip ordering the day's events by when they broke.
 - A DATE CHECK footer naming stories that were deliberately excluded as belonging to other days, so nothing from the 24th or the 26th sneaks in dressed as the 25th.
@@ -39,7 +39,7 @@ The stories were gathered from the day's wires and verified per card: every feat
 
 The poster itself was drawn as inline vector scenes — one small bespoke illustration per feature story rather than stock imagery — and rendered to a 1024x1024 PNG.
 
-Stories per region: Europe 7, Middle East 5, Africa 8, East Asia 3, South & SE Asia 7, N. America 9, S. America 3, Oceania 2, World & Space 1 — 45 stories in total.
+Stories per region: Europe 6, Middle East 4, Africa 8, East Asia 3, South & SE Asia 6, N. America 9, S. America 3, Oceania 2, World & Space 1 — 42 stories in total.
 
 ## Verification
 
@@ -52,6 +52,8 @@ The artwork only counts if the delivered file is exactly the file that was check
 - an IEND chunk ends the stream, with no trailing bytes after it;
 - the total size is at most 1,048,576 bytes.
 
+The program also inflates the concatenated IDAT image data and checks that its decompressed size matches exactly what the IHDR dimensions and colour type require — one filter byte plus a full row of pixels for every scanline.
+
 After copying, the program re-reads the delivered file and requires byte-for-byte equality with the source, confirmed by matching SHA-256 hashes, before printing a single PASS line with the byte count, dimensions, and sha256. Any failure prints `FAIL: ...` and exits with code 1 — including when `entry.png` has not been added yet.
 
 Run it with:
@@ -61,3 +63,10 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
 `MAKEFUN_OUTPUT_DIR` defaults to `/output` when it is not set.
+
+## Final poster
+
+- File: `entry.png`
+- Dimensions: 1024x1024
+- Size: 372947 bytes
+- SHA-256: 1454b9f66d084db3b548a7e803b6b65e337e1c5819e7625e356fb487d3df520a

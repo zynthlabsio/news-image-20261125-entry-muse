@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 
 // Contract for this competition: square poster, at most 1 MiB.
 const EXPECTED_WIDTH = 1024;
@@ -63,14 +64,19 @@ function validatePng(bytes: Buffer): { width: number; height: number } {
   let chunkIndex = 0;
   let idatChunks = 0;
   let idatBytes = 0;
+  let colourType = -1;
+  let bitDepth = -1;
+  const idatPayloads: Buffer[] = [];
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) fail(`truncated chunk header at byte ${offset}`);
     const length = bytes.readUInt32BE(offset);
     const type = bytes.toString("ascii", offset + 4, offset + 8);
-    // The pixel data lives in IDAT chunks; tally them as we pass.
+    // The pixel data lives in IDAT chunks; tally them as we pass and
+    // keep their payloads so the image data can be inflated below.
     if (type === "IDAT") {
       idatChunks++;
       idatBytes += length;
+      idatPayloads.push(bytes.subarray(offset + 8, offset + 8 + length));
     }
     const dataStart = offset + 8;
     const dataEnd = dataStart + length;
@@ -85,6 +91,9 @@ function validatePng(bytes: Buffer): { width: number; height: number } {
       if (length !== 13) fail(`IHDR must be 13 bytes, found ${length}`);
       width = bytes.readUInt32BE(dataStart);
       height = bytes.readUInt32BE(dataStart + 4);
+      // IHDR continues with bit depth then colour type, one byte each.
+      bitDepth = bytes[dataStart + 8];
+      colourType = bytes[dataStart + 9];
       if (width !== EXPECTED_WIDTH || height !== EXPECTED_HEIGHT) {
         fail(`IHDR is ${width}x${height}, expected ${EXPECTED_WIDTH}x${EXPECTED_HEIGHT}`);
       }
@@ -100,6 +109,32 @@ function validatePng(bytes: Buffer): { width: number; height: number } {
   if (idatChunks === 0 || idatBytes === 0) fail("no IDAT chunk with pixel data found");
   if (!sawIend) fail("no IEND chunk found; the PNG stream is incomplete");
   if (offset !== bytes.length) fail(`${bytes.length - offset} trailing byte(s) after IEND`);
+  // Inflate the concatenated IDAT payloads: the image data must not
+  // only be present and CRC-sound, it must actually decompress.
+  let inflated: Buffer;
+  try {
+    inflated = inflateSync(Buffer.concat(idatPayloads));
+  } catch (error) {
+    fail(`IDAT payloads do not inflate: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  // Check the decompressed size against the IHDR geometry. Each
+  // scanline is one filter byte followed by the row's pixel bytes.
+  if (colourType === 2 && bitDepth === 8) {
+    // Truecolour RGB: 3 bytes per pixel.
+    const expected = height * (1 + width * 3);
+    if (inflated.length !== expected) {
+      fail(`inflated IDAT is ${inflated.length} bytes, expected ${expected} for ${width}x${height} RGB`);
+    }
+  } else if (colourType === 6 && bitDepth === 8) {
+    // Truecolour with alpha (RGBA): 4 bytes per pixel.
+    const expected = height * (1 + width * 4);
+    if (inflated.length !== expected) {
+      fail(`inflated IDAT is ${inflated.length} bytes, expected ${expected} for ${width}x${height} RGBA`);
+    }
+  }
+  // Any other colour type is skipped here: palette, greyscale and
+  // 16-bit layouts pack pixels differently (and interlacing reorders
+  // scanlines), so this simple per-scanline geometry does not apply.
   return { width, height };
 }
 
